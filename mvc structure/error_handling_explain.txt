@@ -1,0 +1,94 @@
+عندك ٣ أنواع من الـ middlewares هنا:
+
+1️⃣ Routes Middleware
+app.use("/api/v1/categories", categoryRoute);
+
+
+ده بيقول لأي request يبدأ بـ /api/v1/categories روّح على categoryRoute.
+لو الـ route موجود جوه الملف ده → هيتنفذ الكود العادي.
+لو مش موجود → هيرجع للـ middlewares اللي بعده (يعني مش بيرد تلقائي).
+
+2️⃣ Not Found Middleware
+app.use((req, res, next) => {
+  next(new ApiError(`can't find this route: ${req.originalUrl}`, 400))
+});
+
+
+أي request مااتجابش من الـ routes اللي فوق → هيوصل هنا.
+
+هنا أنت بتعمل throw لخطأ (بإنك بتستدعي next(error)).
+
+بالتالي أي request مش متعرف في الـ routes → هيتحول لخطأ وينادي على middleware اللي بعده.
+
+3️⃣ Global Error Handling Middleware
+app.use(globalError);
+
+
+Express بيفهم إن أي middleware فيه 4 parameters (err, req, res, next) ده مخصص للأخطاء.
+
+كل errors اللي بترميها (سواء بداخل routes أو من asyncHandler أو من الـ not found middleware اللي فوق) → هتوصل هنا.
+
+هنا تقدر توحد شكل الـ response (json فيه message, statusCode, stack… إلخ).
+
+✅ الإجابة على سؤالك:
+
+آه، كل الـ requests اللي حصل فيها خطأ (سواء route مش موجود أو error جوه الـ controller) هتوصل في الآخر للـ globalError.
+
+السبب: لأنك بتعمل next(error) → وExpress by design يبعته لأقرب error-handling middleware (اللي هو globalError).
+
+تحب أعمللك فلو (Flow) مرسوم يوضح إزاي الـ request بيمشي لحد ما يوصل للـ error handler؟
+
+You said:
+طب ايه الفرق بين اخر اتنين ميدل وير
+ChatGPT said:
+
+سؤال ممتاز 👌 خلينا نفرّق بينهم بوضوح:
+
+1️⃣ Not Found Middleware (بتاع الـ routes اللي مش موجودة)
+app.use((req, res, next) => {
+  next(new ApiError(`can't find this route: ${req.originalUrl}`, 400))
+});
+
+
+🔹 الوظيفة:
+
+ده مش error handler عادي، ده مجرد middleware بيشتغل على أي request ما لاقاش route.
+
+هو بنفسه بيرمي error عن قصد (next(new ApiError(...))).
+
+يعني بيحوّل حالة "route مش موجود" → لخطأ بيتبعت للـ global error handler.
+
+📌 مفتاح فهمه:
+
+بياخد (req, res, next) فقط → مش ٤ parameters.
+
+هدفه الوحيد إنه يصطاد الـ requests اللي ماشية "تايهة" بعد كل الـ routes → ويرميها كـ error.
+
+2️⃣ Global Error Handling Middleware
+app.use(globalError); // وفيه function (err, req, res, next) { ... }
+
+
+🔹 الوظيفة:
+
+ده middleware مخصص للتعامل مع أي error واصل من أي مكان في الـ app.
+
+Express بيفهم إنه "error handler" لأنه بياخد ٤ parameters:
+
+function globalError(err, req, res, next) {
+  // هنا بتنسق الرد (statusCode, message, stack...)
+}
+
+
+بيستقبل كل errors: سواء من
+
+الـ not found middleware
+
+أو من controller رمى error (sync أو async)
+
+أو من كودك انت عملت فيه next(error)
+
+📌 مفتاح فهمه:
+
+ده آخر خط دفاع → يضمن إنك ما تسيبش أي error يبوظ السيرفر أو يبان بشكل مش مفهوم.
+
+بيخلي الـ response دايمًا بشكل JSON موحد.
